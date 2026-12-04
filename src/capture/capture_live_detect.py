@@ -35,6 +35,16 @@
     --projector を省くと投影せず、画像の保存だけをする。--calib がなければ今までと同じ動きをする。
     カメラの取得エラーで止まったときは、途中までのヒートマップを映さないよう、自動処理はしない。
 
+実験(1人ずつ。人が替わったらこのスクリプトを起動し直す):
+    python src/capture/capture_live_detect.py --min-circ 0.1 --calib results/YYYYMMDD --projector results/YYYYMMDD/projector_transform.npz --hand right --compare-prev --hold-first
+
+    --hand right/left   ヒートマップに的の丸も描く(--target-r, --target-gap で大きさと位置)
+    --compare-prev      2セット目からは、この起動中のすぐ前のセットを青い線で重ねる。
+                        1セット目は重ねない。練習で 'r' を押すと、それが「前のセット」になるので注意。
+    --hold-first        1セット目だけ、処理が終わっても的だけの画面で待つ。感覚だけの振り返りが
+                        終わったら、投影の画面でスペースを押すとヒートマップが映る。
+    セット中に的を映すのは別のスクリプト(src/projector/project_target.py)を別のターミナルで動かす。
+
 キー操作:
     'r' : 録画(検出)の開始/停止
     'q' : 終了
@@ -445,6 +455,24 @@ def run_after_stop(rec_dir, args):
         cmd.append("--points")
     if args.outline:
         cmd.append("--outline")
+    if args.hand:
+        cmd += ["--hand", args.hand]
+    if args.target_r is not None:
+        cmd += ["--target-r", str(args.target_r)]
+    if args.target_gap is not None:
+        cmd += ["--target-gap", str(args.target_gap)]
+    # 結果のフォルダをここで決めて渡す(次のセットで「前のセット」として使うため)
+    out_dir = os.path.join(args.calib, datetime.now().strftime("set_%Y%m%d_%H%M%S"))
+    cmd += ["--out", out_dir]
+    if args.compare_prev:
+        if args.prev_set_csv:
+            cmd += ["--compare", args.prev_set_csv]
+            print(f"前のセットを重ねます: {args.prev_set_csv}")
+        else:
+            print("1セット目なので、前のセットは重ねません")
+    if args.hold_first and args.prev_set_csv is None:
+        cmd.append("--hold")
+        print("1セット目なので、ヒートマップはすぐには映しません(振り返りの後、投影の画面でスペース)")
     print("自動で処理します(終わるまで 'r' と 'q' は効きません)")
     proc = subprocess.Popen(cmd)
     while proc.poll() is None:
@@ -452,6 +480,9 @@ def run_after_stop(rec_dir, args):
     if proc.returncode != 0:
         print("[警告] 自動の処理が途中で止まりました。検出結果は残っています。あとで次のコマンドで動かせます:")
         print("  python src/run_set.py " + " ".join(cmd[2:]))
+        print("[警告] このセットは「前のセット」として使いません。")
+        return
+    args.prev_set_csv = os.path.join(out_dir, "set_landings.csv")
 
 
 def main():
@@ -468,10 +499,19 @@ def main():
     parser.add_argument("--table", default=None, help="台の名前(src/table_config.py)。省略すると今の設定")
     parser.add_argument("--points", action="store_true", help="着地点そのものも重ねて映す")
     parser.add_argument("--outline", action="store_true", help="計測範囲の枠を映す")
+    parser.add_argument("--hand", choices=["right", "left"], default=None, help="ヒートマップに的の丸も描く(利き手)")
+    parser.add_argument("--target-r", type=float, default=None, help="的の丸の半径(mm)")
+    parser.add_argument("--target-gap", type=float, default=None, help="的とラインとのすき間(mm)")
+    parser.add_argument("--compare-prev", action="store_true",
+                        help="2セット目から、この起動中のすぐ前のセットを青い線で重ねる")
+    parser.add_argument("--hold-first", action="store_true",
+                        help="1セット目だけ、ヒートマップを的だけの画面で待たせ、スペースで映す")
     args = parser.parse_args()
+    args.prev_set_csv = None   # すぐ前のセットの着地点(--compare-prev のとき使う)
     if args.calib:
         check_calib(args.calib, args.projector, args.table)   # 撮り始めてから気づかないよう、最初に確かめる
-    elif args.projector or args.table or args.points or args.outline:
+    elif (args.projector or args.table or args.points or args.outline or args.hand
+          or args.compare_prev or args.hold_first):
         parser.error("--projector などは --calib と一緒に指定してください")
 
     session_dir = os.path.join(OUTPUT_ROOT, datetime.now().strftime("%Y%m%d_%H%M%S"))

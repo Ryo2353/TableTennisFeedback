@@ -25,8 +25,17 @@
                        着地点CSVは要らない。物差しで「X=50cmの線が、原点角から50cmの所に
                        映っているか」を確かめる。
                        例: python project_heatmap.py --test-pattern --transform results\\YYYYMMDD\\projector_transform.npz
+    --compare <CSV>    前のセット(同じ人の1セット目)の着地点を、青い線(等高線)で重ねる。
+                       今のセットはオレンジの塗りのまま。
+    --hand right       的の丸も描く(right=右利き / left=左利き)。省略すると的は描かない。
+                       的はマシン側エンドラインの角の近く。位置と大きさは --target-r, --target-gap で変える。
+    --target-r 150     的の丸の半径(mm)。仮の値
+    --target-gap 100   的の丸と、エンドライン・サイドラインとのすき間(mm)
+    --hold             すぐには映さず、まず的だけの画面(--hand がなければ真っ黒)を映して待つ。
+                       スペースキーでヒートマップを映す。
+                       1セット目のあと、感覚だけで振り返る間にヒートマップを見せないため。
 
-キー操作: Esc または q で終了
+キー操作: Esc または q で終了(--hold で待っている間は、スペースで映す)
 """
 
 import argparse
@@ -45,6 +54,48 @@ HUE_BGR = np.array([0, 140, 255], np.float32)      # オレンジ(1つの色相)
 TOP_BGR = np.array([150, 225, 255], np.float32)    # いちばん多い所は少し明るく(同じ系統の色)
 CUTOFF = 0.05     # 最大の5%未満は真っ黒にする(うっすら全体が光るのを防ぐ)
 WINDOW = "heatmap"
+
+# 前のセットの線(等高線)。最大を1としたときの高さ。外側ほど細い線
+PREV_BGR = (255, 140, 0)                  # 青
+PREV_LEVELS = [(0.25, 3), (0.5, 5), (0.75, 7)]   # (高さ, 線の太さmm)
+
+# 的の丸
+TARGET_BGR = (220, 220, 220)              # 白に近い灰色(セット中に台を明るくしすぎないよう、線だけ)
+TARGET_THICK = 8                          # 線の太さ(mm)
+TARGET_R = 150.0                          # 半径(mm)。仮の値
+TARGET_GAP = 100.0                        # エンドライン・サイドラインとのすき間(mm)
+# 利き手 → 的を置く側。打つ人から見て向こう側(マシン側)の、右利きは左角・左利きは右角。
+# 台の座標の原点(X=0)はマシン側から見て左の角なので、打つ人から見た左角は X=幅 の側になる。
+# 明日 --test-pattern で原点の赤丸の位置を確かめ、逆だったらここを入れ替える。
+HAND_SIDE = {"right": "far_x", "left": "zero_x"}
+
+
+def target_center(hand, w, r=TARGET_R, gap=TARGET_GAP):
+    """的の丸の中心(台の座標 mm)。マシン側エンドライン(Y=0)と、サイドラインから gap だけ離す"""
+    y = gap + r
+    if HAND_SIDE[hand] == "far_x":
+        return w - gap - r, y
+    return gap + r, y
+
+
+def draw_target(img, hand, w, r=TARGET_R, gap=TARGET_GAP):
+    """台の座標の画像(1画素=1mm)に、的の丸を線で描く"""
+    cx, cy = target_center(hand, w, r, gap)
+    cv2.circle(img, (int(round(cx)), int(round(cy))), int(round(r)), TARGET_BGR, TARGET_THICK)
+    return img
+
+
+def draw_prev_contours(img, xs, ys, bandwidth):
+    """前のセットの密度を、塗らずに等高線(青い線)だけで重ねる。
+    塗りどうしを重ねると色が混ざってどちらの球か分かりにくいので、前のセットは線にする"""
+    if len(xs) == 0:
+        return img
+    d = density_map(xs, ys, bandwidth)
+    for level, thick in PREV_LEVELS:
+        mask = (d >= level).astype(np.uint8)
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        cv2.drawContours(img, contours, -1, PREV_BGR, thick)
+    return img
 
 
 def load_points(path):
@@ -135,6 +186,11 @@ def main():
     parser.add_argument("--no-show", action="store_true")
     parser.add_argument("--test-pattern", action="store_true")
     parser.add_argument("--table", default=None, help="台の名前(src/table_config.py)")
+    parser.add_argument("--compare", default=None, help="前のセットの着地点CSV。青い線で重ねる")
+    parser.add_argument("--hand", choices=["right", "left"], default=None, help="的の丸を描く(利き手)")
+    parser.add_argument("--target-r", type=float, default=TARGET_R, help="的の丸の半径(mm)")
+    parser.add_argument("--target-gap", type=float, default=TARGET_GAP, help="的とラインとのすき間(mm)")
+    parser.add_argument("--hold", action="store_true", help="的だけの画面で待ち、スペースで映す")
     args = parser.parse_args()
 
     global TABLE_W, TABLE_L
@@ -157,6 +213,12 @@ def main():
         print("位置確認用の目盛りを映します(数字は原点角からのcm。赤丸が原点角)")
     else:
         table_img = render_table_image(xs, ys, args.bandwidth, args.points, args.outline)
+        if args.compare:
+            pxs, pys = load_points(args.compare)
+            print(f"前のセット: {len(pxs)}点({args.compare})を青い線で重ねます")
+            draw_prev_contours(table_img, pxs, pys, args.bandwidth)
+        if args.hand:
+            draw_target(table_img, args.hand, TABLE_W, args.target_r, args.target_gap)
     if args.transform is None:
         # プロジェクターの位置合わせがまだないとき: 台の座標のままの画像だけを保存する
         base, ext = os.path.splitext(args.save)
@@ -185,6 +247,24 @@ def main():
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
         cv2.moveWindow(WINDOW, sx, sy)
         cv2.setWindowProperty(WINDOW, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
+        if args.hold:
+            # 的だけ(--hand がなければ真っ黒)を映して待つ。キーはこのウィンドウが選ばれているときだけ効く
+            wait_img = np.zeros((TABLE_L, TABLE_W, 3), np.uint8)
+            if args.hand:
+                draw_target(wait_img, args.hand, TABLE_W, args.target_r, args.target_gap)
+            wait_img = cv2.warpPerspective(wait_img, H, (w, h), flags=cv2.INTER_LINEAR,
+                                           borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
+            cv2.imshow(WINDOW, wait_img)
+            print("ヒートマップの準備ができました。振り返りが終わったら、スペースで映します"
+                  "(効かないときは投影の画面を一度クリック)")
+            while True:
+                k = cv2.waitKey(50) & 0xFF
+                if k == ord(" "):
+                    break
+                if k in (27, ord("q")):
+                    cv2.destroyAllWindows()
+                    print("映さずに終わりました")
+                    return
         cv2.imshow(WINDOW, proj_img)
         print("投影中(Esc または q で終了)")
         while True:

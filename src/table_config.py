@@ -21,7 +21,7 @@ TABLES = {
     "half": {"w": 1525.0, "l": 1370.0, "far_label": "ネットの真下"},
 }
 
-CURRENT = "lab_print"   # ← 新しい台にするときは "half" に変える
+CURRENT = "half"   # ← 新しい台にするときは "half" に変える
 
 
 def get_table(name=None):
