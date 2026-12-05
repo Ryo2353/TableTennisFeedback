@@ -19,9 +19,11 @@ TABLES = {
     "lab_print": {"w": 1165.0, "l": 840.0, "far_label": "プリント切れ目"},
     # 新しい台のマシン側の半面(幅 152.5cm、エンドライン〜ネット 137cm)
     "half": {"w": 1525.0, "l": 1370.0, "far_label": "ネットの真下"},
+    # 新しい台のマシン側の板1枚分(幅 152.5cm、エンドライン～ネット 91cm)
+        "half_view": {"w": 1525.0, "l": 909.0, "far_label": "板1枚分"},
 }
 
-CURRENT = "half"   # ← 新しい台にするときは "half" に変える
+CURRENT = "half_view"   # ← 新しい台にするときは "half" に変える
 
 
 def get_table(name=None):

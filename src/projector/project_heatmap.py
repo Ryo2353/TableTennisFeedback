@@ -28,9 +28,9 @@
     --compare <CSV>    前のセット(同じ人の1セット目)の着地点を、青い線(等高線)で重ねる。
                        今のセットはオレンジの塗りのまま。
     --hand right       的の丸も描く(right=右利き / left=左利き)。省略すると的は描かない。
-                       的はマシン側エンドラインの角の近く。位置と大きさは --target-r, --target-gap で変える。
+                       的は、半面を縦横半分ずつ4つに分けた区画のうち、打つ人から見て左
+                       (左利きは右)・エンドライン側の区画の真ん中。大きさは --target-r で変える。
     --target-r 150     的の丸の半径(mm)。仮の値
-    --target-gap 100   的の丸と、エンドライン・サイドラインとのすき間(mm)
     --hold             すぐには映さず、まず的だけの画面(--hand がなければ真っ黒)を映して待つ。
                        スペースキーでヒートマップを映す。
                        1セット目のあと、感覚だけで振り返る間にヒートマップを見せないため。
@@ -63,24 +63,29 @@ PREV_LEVELS = [(0.25, 3), (0.5, 5), (0.75, 7)]   # (高さ, 線の太さmm)
 TARGET_BGR = (220, 220, 220)              # 白に近い灰色(セット中に台を明るくしすぎないよう、線だけ)
 TARGET_THICK = 8                          # 線の太さ(mm)
 TARGET_R = 150.0                          # 半径(mm)。仮の値
-TARGET_GAP = 100.0                        # エンドライン・サイドラインとのすき間(mm)
-# 利き手 → 的を置く側。打つ人から見て向こう側(マシン側)の、右利きは左角・左利きは右角。
-# 台の座標の原点(X=0)はマシン側から見て左の角なので、打つ人から見た左角は X=幅 の側になる。
-# 明日 --test-pattern で原点の赤丸の位置を確かめ、逆だったらここを入れ替える。
+# 利き手 → 的を置く側。打つ人から見て向こう側(マシン側)の、右利きは左・左利きは右。
+# 台の座標の原点(X=0)はマシン側から見て左の角なので、打つ人から見た左は X の大きい側になる。
+# --test-pattern で原点の赤丸の位置を確かめ、逆だったらここを入れ替える。
 HAND_SIDE = {"right": "far_x", "left": "zero_x"}
 
 
-def target_center(hand, w, r=TARGET_R, gap=TARGET_GAP):
-    """的の丸の中心(台の座標 mm)。マシン側エンドライン(Y=0)と、サイドラインから gap だけ離す"""
-    y = gap + r
+def target_center(hand, w, l):
+    """的の丸の中心(台の座標 mm)。
+    半面を縦横半分ずつ4つに分けた区画のうち、エンドライン側(Y の小さい側)で、
+    打つ人から見て左(右利き)/右(左利き)の区画の真ん中。
+    角に寄せすぎると、外側にずれた球が台の外に出て記録されず、そちら向きのずれが
+    少なく見えるため、どの向きにも余白が残るこの位置にした(12/5 本人が決めた)。
+    w, l は台の幅と長さ(table_config.py)。half(1525×1370)なら右利きで (1143.75, 342.5)"""
+    y = l / 4
     if HAND_SIDE[hand] == "far_x":
-        return w - gap - r, y
-    return gap + r, y
+        return w * 3 / 4, y
+    return w / 4, y
 
 
-def draw_target(img, hand, w, r=TARGET_R, gap=TARGET_GAP):
-    """台の座標の画像(1画素=1mm)に、的の丸を線で描く"""
-    cx, cy = target_center(hand, w, r, gap)
+def draw_target(img, hand, r=TARGET_R):
+    """台の座標の画像(1画素=1mm、高さ=台の長さ、幅=台の幅)に、的の丸を線で描く"""
+    l, w = img.shape[:2]
+    cx, cy = target_center(hand, w, l)
     cv2.circle(img, (int(round(cx)), int(round(cy))), int(round(r)), TARGET_BGR, TARGET_THICK)
     return img
 
@@ -189,7 +194,6 @@ def main():
     parser.add_argument("--compare", default=None, help="前のセットの着地点CSV。青い線で重ねる")
     parser.add_argument("--hand", choices=["right", "left"], default=None, help="的の丸を描く(利き手)")
     parser.add_argument("--target-r", type=float, default=TARGET_R, help="的の丸の半径(mm)")
-    parser.add_argument("--target-gap", type=float, default=TARGET_GAP, help="的とラインとのすき間(mm)")
     parser.add_argument("--hold", action="store_true", help="的だけの画面で待ち、スペースで映す")
     args = parser.parse_args()
 
@@ -218,7 +222,7 @@ def main():
             print(f"前のセット: {len(pxs)}点({args.compare})を青い線で重ねます")
             draw_prev_contours(table_img, pxs, pys, args.bandwidth)
         if args.hand:
-            draw_target(table_img, args.hand, TABLE_W, args.target_r, args.target_gap)
+            draw_target(table_img, args.hand, args.target_r)
     if args.transform is None:
         # プロジェクターの位置合わせがまだないとき: 台の座標のままの画像だけを保存する
         base, ext = os.path.splitext(args.save)
@@ -251,7 +255,7 @@ def main():
             # 的だけ(--hand がなければ真っ黒)を映して待つ。キーはこのウィンドウが選ばれているときだけ効く
             wait_img = np.zeros((TABLE_L, TABLE_W, 3), np.uint8)
             if args.hand:
-                draw_target(wait_img, args.hand, TABLE_W, args.target_r, args.target_gap)
+                draw_target(wait_img, args.hand, args.target_r)
             wait_img = cv2.warpPerspective(wait_img, H, (w, h), flags=cv2.INTER_LINEAR,
                                            borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
             cv2.imshow(WINDOW, wait_img)
