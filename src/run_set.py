@@ -26,7 +26,7 @@ r"""
     --table      台の名前(src/table_config.py)。省略すると今の設定。
     --points, --outline, --bandwidth   project_heatmap.py にそのまま渡す。
     --compare    前のセット(同じ人の1セット目)の set_landings.csv。青い線で重ねる。
-    --hand, --target-r   的の丸を描く(project_heatmap.py にそのまま渡す)。
+    --hand, --target-r, --target-x, --target-y   的の丸を描く(project_heatmap.py にそのまま渡す)。
     --hold       すぐには映さず、的だけの画面で待つ。スペースでヒートマップを映す(project_heatmap.py に渡す)。
 
 出力(--out のフォルダの中):
@@ -135,6 +135,8 @@ def main():
     ap.add_argument("--compare", default=None, help="前のセットの set_landings.csv。青い線で重ねる")
     ap.add_argument("--hand", choices=["right", "left"], default=None, help="的の丸を描く(利き手)")
     ap.add_argument("--target-r", type=float, default=None, help="的の丸の半径(mm)")
+    ap.add_argument("--target-x", type=float, default=None, help="的の中心 X(mm)")
+    ap.add_argument("--target-y", type=float, default=None, help="的の中心 Y(mm)")
     ap.add_argument("--hold", action="store_true", help="的だけの画面で待ち、スペースで映す")
     a = ap.parse_args()
 
@@ -178,6 +180,10 @@ def main():
         cmd += ["--hand", a.hand]
     if a.target_r is not None:
         cmd += ["--target-r", str(a.target_r)]
+    if a.target_x is not None:
+        cmd += ["--target-x", str(a.target_x)]
+    if a.target_y is not None:
+        cmd += ["--target-y", str(a.target_y)]
     if a.hold:
         cmd.append("--hold")
     if a.projector:

@@ -12,6 +12,7 @@
     --hand        right(右利き)/ left(左利き)。的を置く角が変わる
     --transform   projector_align.py で作った projector_transform.npz
     --target-r    的の丸の半径(mm)。省略すると project_heatmap.py の仮の値(150)
+    --target-x, --target-y  的の中心を数字(mm)で決める(両方そろえて)。指定すると自動の位置より優先
     --table       台の名前(src/table_config.py)。省略すると今の設定
     --save out.png  映す画像をファイルにも保存する(位置の確認用)
     --style       的の見せ方。検出への影響を比べるため、切り替えられるようにしてある
@@ -56,17 +57,24 @@ def main():
     ap.add_argument("--target-r", type=float, default=TARGET_R, help="的の丸の半径(mm)")
     ap.add_argument("--table", default=None, help="台の名前(src/table_config.py)")
     ap.add_argument("--save", default=None, help="映す画像を保存する")
+    ap.add_argument("--target-x", type=float, default=None, help="的の中心 X(mm)。--target-y と一緒に")
+    ap.add_argument("--target-y", type=float, default=None, help="的の中心 Y(mm)。--target-x と一緒に")
     ap.add_argument("--style", choices=list(FILL_BGR), default="line", help="的の見せ方(line / red / dark / white)")
     a = ap.parse_args()
 
     table_w, table_l = (int(v) for v in get_table(a.table)[:2])
     table_img = np.zeros((table_l, table_w, 3), np.uint8)
-    cx, cy = target_center(a.hand, table_w, table_l)
+    if (a.target_x is None) != (a.target_y is None):
+        ap.error("--target-x と --target-y は両方そろえて指定してください")
+    if a.target_x is not None:
+        cx, cy = a.target_x, a.target_y
+    else:
+        cx, cy = target_center(a.hand, table_w, table_l)
     fill = FILL_BGR[a.style]
     if fill is not None:
         cv2.circle(table_img, (int(round(cx)), int(round(cy))), int(round(a.target_r)), fill, -1)
     if a.style in ("line", "dark"):   # red と white は塗りだけ。line と dark はふちに線を描く
-        draw_target(table_img, a.hand, a.target_r)
+        draw_target(table_img, a.hand, a.target_r, (cx, cy))
     print(f"的: 中心 X={cx:.0f}mm, Y={cy:.0f}mm、半径 {a.target_r:.0f}mm(利き手 {a.hand}、見せ方 {a.style})")
 
     tf = np.load(a.transform)

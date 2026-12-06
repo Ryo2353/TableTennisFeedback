@@ -30,6 +30,8 @@
     --hand right       的の丸も描く(right=右利き / left=左利き)。省略すると的は描かない。
                        的は、半面を縦横半分ずつ4つに分けた区画のうち、打つ人から見て左
                        (左利きは右)・エンドライン側の区画の真ん中。大きさは --target-r で変える。
+    --target-x, --target-y   的の中心を数字(mm)で決める。両方そろえて指定する。
+                       指定すると、上の自動の位置より優先する(12/5 追加。アームが届くまでの仮の位置などに使う)。
     --target-r 150     的の丸の半径(mm)。仮の値
     --hold             すぐには映さず、まず的だけの画面(--hand がなければ真っ黒)を映して待つ。
                        スペースキーでヒートマップを映す。
@@ -82,10 +84,11 @@ def target_center(hand, w, l):
     return w / 4, y
 
 
-def draw_target(img, hand, r=TARGET_R):
-    """台の座標の画像(1画素=1mm、高さ=台の長さ、幅=台の幅)に、的の丸を線で描く"""
+def draw_target(img, hand, r=TARGET_R, center=None):
+    """台の座標の画像(1画素=1mm、高さ=台の長さ、幅=台の幅)に、的の丸を線で描く。
+    center=(x, y) を渡すと、その位置に描く(渡さなければ target_center で決める)"""
     l, w = img.shape[:2]
-    cx, cy = target_center(hand, w, l)
+    cx, cy = center if center is not None else target_center(hand, w, l)
     cv2.circle(img, (int(round(cx)), int(round(cy))), int(round(r)), TARGET_BGR, TARGET_THICK)
     return img
 
@@ -194,8 +197,13 @@ def main():
     parser.add_argument("--compare", default=None, help="前のセットの着地点CSV。青い線で重ねる")
     parser.add_argument("--hand", choices=["right", "left"], default=None, help="的の丸を描く(利き手)")
     parser.add_argument("--target-r", type=float, default=TARGET_R, help="的の丸の半径(mm)")
+    parser.add_argument("--target-x", type=float, default=None, help="的の中心 X(mm)。--target-y と一緒に")
+    parser.add_argument("--target-y", type=float, default=None, help="的の中心 Y(mm)。--target-x と一緒に")
     parser.add_argument("--hold", action="store_true", help="的だけの画面で待ち、スペースで映す")
     args = parser.parse_args()
+    if (args.target_x is None) != (args.target_y is None):
+        parser.error("--target-x と --target-y は両方そろえて指定してください")
+    center = (args.target_x, args.target_y) if args.target_x is not None else None
 
     global TABLE_W, TABLE_L
     TABLE_W, TABLE_L = (int(v) for v in get_table(args.table)[:2])
@@ -222,7 +230,7 @@ def main():
             print(f"前のセット: {len(pxs)}点({args.compare})を青い線で重ねます")
             draw_prev_contours(table_img, pxs, pys, args.bandwidth)
         if args.hand:
-            draw_target(table_img, args.hand, args.target_r)
+            draw_target(table_img, args.hand, args.target_r, center)
     if args.transform is None:
         # プロジェクターの位置合わせがまだないとき: 台の座標のままの画像だけを保存する
         base, ext = os.path.splitext(args.save)
@@ -255,7 +263,7 @@ def main():
             # 的だけ(--hand がなければ真っ黒)を映して待つ。キーはこのウィンドウが選ばれているときだけ効く
             wait_img = np.zeros((TABLE_L, TABLE_W, 3), np.uint8)
             if args.hand:
-                draw_target(wait_img, args.hand, args.target_r)
+                draw_target(wait_img, args.hand, args.target_r, center)
             wait_img = cv2.warpPerspective(wait_img, H, (w, h), flags=cv2.INTER_LINEAR,
                                            borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
             cv2.imshow(WINDOW, wait_img)

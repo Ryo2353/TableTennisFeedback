@@ -38,7 +38,7 @@
 実験(1人ずつ。人が替わったらこのスクリプトを起動し直す):
     python src/capture/capture_live_detect.py --min-circ 0.1 --calib results/YYYYMMDD --projector results/YYYYMMDD/projector_transform.npz --hand right --compare-prev --hold-first
 
-    --hand right/left   ヒートマップに的の丸も描く(--target-r で大きさ)
+    --hand right/left   ヒートマップに的の丸も描く(--target-r で大きさ、--target-x/--target-y で中心を数字で指定)
     --compare-prev      2セット目からは、この起動中のすぐ前のセットを青い線で重ねる。
                         1セット目は重ねない。練習で 'r' を押すと、それが「前のセット」になるので注意。
     --hold-first        1セット目だけ、処理が終わっても的だけの画面で待つ。感覚だけの振り返りが
@@ -459,6 +459,10 @@ def run_after_stop(rec_dir, args):
         cmd += ["--hand", args.hand]
     if args.target_r is not None:
         cmd += ["--target-r", str(args.target_r)]
+    if args.target_x is not None:
+        cmd += ["--target-x", str(args.target_x)]
+    if args.target_y is not None:
+        cmd += ["--target-y", str(args.target_y)]
     # 結果のフォルダをここで決めて渡す(次のセットで「前のセット」として使うため)
     out_dir = os.path.join(args.calib, datetime.now().strftime("set_%Y%m%d_%H%M%S"))
     cmd += ["--out", out_dir]
@@ -499,6 +503,8 @@ def main():
     parser.add_argument("--outline", action="store_true", help="計測範囲の枠を映す")
     parser.add_argument("--hand", choices=["right", "left"], default=None, help="ヒートマップに的の丸も描く(利き手)")
     parser.add_argument("--target-r", type=float, default=None, help="的の丸の半径(mm)")
+    parser.add_argument("--target-x", type=float, default=None, help="的の中心 X(mm)")
+    parser.add_argument("--target-y", type=float, default=None, help="的の中心 Y(mm)")
     parser.add_argument("--compare-prev", action="store_true",
                         help="2セット目から、この起動中のすぐ前のセットを青い線で重ねる")
     parser.add_argument("--hold-first", action="store_true",
