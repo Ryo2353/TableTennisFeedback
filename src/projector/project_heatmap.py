@@ -25,8 +25,9 @@
                        着地点CSVは要らない。物差しで「X=50cmの線が、原点角から50cmの所に
                        映っているか」を確かめる。
                        例: python project_heatmap.py --test-pattern --transform results\\YYYYMMDD\\projector_transform.npz
-    --compare <CSV>    前のセット(同じ人の1セット目)の着地点を、青い線(等高線)で重ねる。
+    --compare <CSV>    前のセット(同じ人の1セット目)の着地点を、青い線(等高線)で重ねられるようにする。
                        今のセットはオレンジの塗りのまま。
+                       12/9 変更: 最初は今のセットだけを映し、c キーで前のセットの線を重ねる/消す。
     --hand right       的の丸も描く(right=右利き / left=左利き)。省略すると的は描かない。
                        的は、半面を縦横半分ずつ4つに分けた区画のうち、打つ人から見て左
                        (左利きは右)・エンドライン側の区画の真ん中。大きさは --target-r で変える。
@@ -38,6 +39,7 @@
                        1セット目のあと、感覚だけで振り返る間にヒートマップを見せないため。
 
 キー操作: Esc または q で終了(--hold で待っている間は、スペースで映す)
+          --compare のときは、c で前のセットの線を重ねる/消す(最初は今のセットだけ)
 """
 
 import argparse
@@ -220,23 +222,30 @@ def main():
             print(f"  (計測範囲の外の点 {int((~inside).sum())}個は映りません)")
 
     labels = None
+    compare_img = None   # 前のセットの線を重ねた画像(--compare のときだけ)
     if args.test_pattern:
         table_img, labels = render_test_pattern()
         print("位置確認用の目盛りを映します(数字は原点角からのcm。赤丸が原点角)")
     else:
         table_img = render_table_image(xs, ys, args.bandwidth, args.points, args.outline)
         if args.compare:
+            # 12/9: 前のセットの線は別の画像に描き、c キーで切り替える(最初は今のセットだけ)
             pxs, pys = load_points(args.compare)
-            print(f"前のセット: {len(pxs)}点({args.compare})を青い線で重ねます")
-            draw_prev_contours(table_img, pxs, pys, args.bandwidth)
+            print(f"前のセット: {len(pxs)}点({args.compare})。c キーで青い線を重ねる/消す")
+            compare_img = draw_prev_contours(table_img.copy(), pxs, pys, args.bandwidth)
         if args.hand:
             draw_target(table_img, args.hand, args.target_r, center)
+            if compare_img is not None:
+                draw_target(compare_img, args.hand, args.target_r, center)
     if args.transform is None:
         # プロジェクターの位置合わせがまだないとき: 台の座標のままの画像だけを保存する
         base, ext = os.path.splitext(args.save)
         os.makedirs(os.path.dirname(os.path.abspath(args.save)), exist_ok=True)
         cv2.imwrite(base + "_table" + ext, table_img)
         print(f"保存しました: {base}_table{ext}(台の座標のままの画像)")
+        if compare_img is not None:
+            cv2.imwrite(base + "_compare_table" + ext, compare_img)
+            print(f"前のセットを重ねた画像: {base}_compare_table{ext}")
         return
 
     tf = np.load(args.transform)
@@ -247,6 +256,10 @@ def main():
                                    borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
     if labels:
         draw_labels(proj_img, labels, H)
+    proj_cmp = None
+    if compare_img is not None:
+        proj_cmp = cv2.warpPerspective(compare_img, H, (w, h), flags=cv2.INTER_LINEAR,
+                                       borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0))
 
     if args.save:
         os.makedirs(os.path.dirname(os.path.abspath(args.save)), exist_ok=True)
@@ -254,6 +267,10 @@ def main():
         base, ext = os.path.splitext(args.save)
         cv2.imwrite(base + "_table" + ext, table_img)
         print(f"保存しました: {args.save}(台の座標のままの画像: {base}_table{ext})")
+        if proj_cmp is not None:
+            cv2.imwrite(base + "_compare" + ext, proj_cmp)
+            cv2.imwrite(base + "_compare_table" + ext, compare_img)
+            print(f"前のセットを重ねた画像: {base}_compare{ext}")
 
     if not args.no_show:
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
@@ -278,11 +295,19 @@ def main():
                     print("映さずに終わりました")
                     return
         cv2.imshow(WINDOW, proj_img)
-        print("投影中(Esc または q で終了)")
+        showing_cmp = False
+        if proj_cmp is not None:
+            print("投影中: 今のセットだけ(c で前のセットの線を重ねる/消す。Esc または q で終了)")
+        else:
+            print("投影中(Esc または q で終了)")
         while True:
             k = cv2.waitKey(50) & 0xFF
             if k in (27, ord("q")):
                 break
+            if k == ord("c") and proj_cmp is not None:
+                showing_cmp = not showing_cmp
+                cv2.imshow(WINDOW, proj_cmp if showing_cmp else proj_img)
+                print("前のセットの線: " + ("重ねた" if showing_cmp else "消した"))
         cv2.destroyAllWindows()
 
 

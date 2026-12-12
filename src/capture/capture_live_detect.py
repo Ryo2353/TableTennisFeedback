@@ -67,7 +67,7 @@ import numpy as np
 import pytelicam
 
 EXPOSURE_TIME_US = 1000.0
-GAIN_DB = 20.0
+GAIN_DB = 30.0
 FRAME_SYNC_VALUE = "Bus"
 DISPLAY_HEIGHT = 360
 DISPLAY_INTERVAL_SEC = 1 / 30   # 画面表示は30fps程度に間引く(検出の邪魔をしないため)

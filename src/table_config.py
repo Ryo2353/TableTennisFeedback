@@ -21,9 +21,11 @@ TABLES = {
     "half": {"w": 1525.0, "l": 1370.0, "far_label": "ネットの真下"},
     # 新しい台のマシン側の板1枚分(幅 152.5cm、エンドライン～ネット 91cm)
         "half_view": {"w": 1525.0, "l": 909.0, "far_label": "板1枚分"},
+    # 映るギリギリの範囲の方（幅 152,5cm、エンドライン～ネット129.2cm）
+        "half_view2": {"w": 1525.0, "l": 1264.0, "far_label": "テープの印"},
 }
 
-CURRENT = "half_view"   # ← 新しい台にするときは "half" に変える
+CURRENT = "half_view2"   # ← 新しい台にするときは "half" に変える
 
 
 def get_table(name=None):
