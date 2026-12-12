@@ -1,0 +1,33 @@
+{
+  "record_index": 1,
+  "scale": 0.5,
+  "min_circ": 0.1,
+  "camera_a": {
+    "label": "カメラA",
+    "first_bid": 25181,
+    "last_bid": 33834,
+    "captured": 8631,
+    "processed": 8631,
+    "detected_frames": 2040,
+    "drop_count": 23,
+    "overflow_count": 0,
+    "max_queue": 17,
+    "record_sec": 38.17,
+    "fps": 226.1,
+    "avg_detect_ms": 1.709
+  },
+  "camera_b": {
+    "label": "カメラB",
+    "first_bid": 25181,
+    "last_bid": 33834,
+    "captured": 8622,
+    "processed": 8622,
+    "detected_frames": 1244,
+    "drop_count": 32,
+    "overflow_count": 0,
+    "max_queue": 11,
+    "record_sec": 38.17,
+    "fps": 225.9,
+    "avg_detect_ms": 1.548
+  }
+}
